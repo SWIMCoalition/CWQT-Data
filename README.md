@@ -21,7 +21,6 @@ Results entered in the master sheet automatically appear on the map the next mor
 | `data/` | Extra map layers (partner labs, NYC and NJ outfalls, drainage areas, green infrastructure, NJ and NYS disadvantaged communities) and `layers.json`, which says how each one is shown; `CWQT_Sites_GoogleMyMap.csv`, which supplies each site's "See raw data" link; and `data_sources.csv`, the source list on the Data Disclosures & Sources page. See [Map layers](#map-layers). |
 | `requirements.txt` | Python packages the script needs. |
 | `.github/workflows/update-map.yml` | The daily job: download the sheet → run the script → publish the site. |
-| `tools/trigger_update.gs` | Optional Google Apps Script that starts the daily job on time (see [Running on time](#running-on-time)). |
 | `status.json` | Written by the daily job: latest sample date, sample count and site count. A new commit means new data arrived. |
 | `.gitignore` | Keeps the workbook and generated files out of the repository. |
 
@@ -83,7 +82,8 @@ New sites only need a row on the Information tab (with coordinates) and a matchi
 ## The daily update
 
 `.github/workflows/update-map.yml` runs every day at 11:17 UTC (7:17 am EDT / 6:17 am EST) on
-Ubuntu 24.04:
+Ubuntu 24.04. However, GitHub starts scheduled runs late when it's busy, and for this repository 
+that has meant 5–20 hours late (most runs started in the afternoon or evening instead of 7:17 am):
 
 1. Downloads the sheet as .xlsx, using `CWQT_SHEET_ID`. (Optional: a repository *variable*
    `CWQT_SHEET_URL` adds the sheet's link to the Data Disclosures & Sources page. Without it, no
@@ -98,25 +98,9 @@ Ubuntu 24.04:
 
 **Update now:** Actions → *Update CWQT map* → **Run workflow**.
 
-### Running on time
-GitHub starts scheduled runs late when it's busy, and for this repository that has meant 5–20 hours
-late (most runs started in the afternoon or evening instead of 7:17 am). Runs started with
-**Run workflow** begin within a minute or two. `tools/trigger_update.gs` is a Google Apps Script
-that presses that button for you every morning between 7 and 8 am; its first lines explain the
-one-time setup (a GitHub token and a time trigger). The schedule in the workflow stays as a backup:
-if it fires later the same day, it just rebuilds the same pages.
-
-**Check it's working:**
-- The charts page and the Data Disclosures & Sources page say "Data through <date>".
-- The Actions tab shows a green check for each morning.
-- The commit history shows "Data updated: …" after new results are entered.
-
 ### If a run fails
 GitHub emails one person about failed scheduled runs: whoever created the workflow or last changed
-its `cron` line. (Editing other parts of the file doesn't change who gets them.) To get emails at
-more than one account, the workflow also opens an issue titled "Daily map update failed" (or adds
-to the open one). Everyone who should hear about failures: on the repository page, **Watch →
-Custom → Issues → Apply**. Close the issue once the map is updating again.
+its `cron` line.
 
 Open the failed run → `update` job to see the error, then check:
 
