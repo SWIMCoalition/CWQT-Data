@@ -81,9 +81,9 @@ New sites only need a row on the Information tab (with coordinates) and a matchi
 
 ## The daily update
 
-`.github/workflows/update-map.yml` runs every day at 11:17 UTC (7:17 am EDT / 6:17 am EST) on
+`.github/workflows/update-map.yml` runs every day at 12:00 am (midnight) New York time on
 Ubuntu 24.04. However, GitHub starts scheduled runs late when it's busy, and for this repository 
-that has meant 5–20 hours late (most runs started in the afternoon or evening instead of 7:17 am):
+that has meant 5–20 hours late (most runs started in the afternoon or evening instead of the scheduled time):
 
 1. Downloads the sheet as .xlsx, using `CWQT_SHEET_ID`. (Optional: a repository *variable*
    `CWQT_SHEET_URL` adds the sheet's link to the Data Disclosures & Sources page. Without it, no
