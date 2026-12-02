@@ -2,9 +2,9 @@ name: Update CWQT map
 
 on:
   schedule:
-    # Every day at midnight New York time (GitHub adjusts for daylight saving time).
+    # Every day just after midnight (12:07 AM) New York time (GitHub adjusts for daylight saving time).
     # Daily runs mean new results show up the morning after they're entered.
-    - cron: "0 0 * * *"
+    - cron: "7 0 * * *"
       timezone: "America/New_York"
   workflow_dispatch: {}   # adds a "Run workflow" button for manual updates
 
