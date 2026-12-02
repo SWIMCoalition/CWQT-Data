@@ -147,7 +147,7 @@
               "CSO"
             ],
             "label": "Combined sewer overflow (CSO)",
-            "color": "#6250d6"
+            "color": "#8c5a3c"
           },
           {
             "values": [
@@ -168,7 +168,7 @@
               "DIRECT"
             ],
             "label": "Direct drainage",
-            "color": "#8c5a3c"
+            "color": "#6250d6"
           }
         ],
         "other": {
@@ -377,7 +377,7 @@
         "population": "Population"
       },
       "style": {
-        "color": "#6250d6",
+        "color": "#8c5a3c",
         "fill": 0.06,
         "weight": 1
       },

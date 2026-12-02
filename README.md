@@ -21,6 +21,7 @@ Results entered in the master sheet automatically appear on the map the next mor
 | `data/` | Extra map layers (partner labs, NYC and NJ outfalls, drainage areas, green infrastructure, NJ and NYS disadvantaged communities) and `layers.json`, which says how each one is shown; `CWQT_Sites_GoogleMyMap.csv`, which supplies each site's "See raw data" link; and `data_sources.csv`, the source list on the Data Disclosures & Sources page. See [Map layers](#map-layers). |
 | `requirements.txt` | Python packages the script needs. |
 | `.github/workflows/update-map.yml` | The daily job: download the sheet → run the script → publish the site. |
+| `tools/trigger_update.gs` | Optional Google Apps Script that starts the daily job on time (see [Running on time](#running-on-time)). |
 | `status.json` | Written by the daily job: latest sample date, sample count and site count. A new commit means new data arrived. |
 | `.gitignore` | Keeps the workbook and generated files out of the repository. |
 
@@ -41,6 +42,13 @@ every site matches.
 - **NYS DEC criteria** shown in map popups:
   - Class I: geomean 72, threshold 266
   - Classes SB and SA: geomean 35, threshold 130
+- **NJ DEP criteria** (Surface Water Quality Standards, N.J.A.C. 7:9B) shown in map popups for
+  sites with an `NJ SWQS Classification`. These sites show only their NJ DEP class, even if the
+  NYS DEC column is also filled in (e.g. the Hoboken and Weehawken Hudson River sites).
+  - Classes SE1, SC and FW2-NT/SE1: geomean 30, threshold 110 (90-day period)
+  - Other classes (SE2, SE3, FW2-NT, …) have no NJ enterococci criterion, so, like NYS DEC classes
+    without criteria, the popup just names the class.
+  - The criteria are `NJ_CRITERIA` in the CONFIGURATION section.
 - **Regular season** = May 1 – Oct 5. Seasonal statistics use only these samples. Winter and
   post-season samples appear in the "Latest 30 days" layer but not in seasonal geomeans.
 - **Wet weather** = at least 0.25" of rain at Central Park on the sampling day plus the 2 days
@@ -64,6 +72,7 @@ Columns are found **by their header names**, so moving or inserting columns is f
 - **Used if present.** Renaming one of these quietly turns off the feature that depends on it:
   - `Site ID` (otherwise sites are matched by name);
   - `Notes` (lab splits and QC notes);
+  - `NJ SWQS Classification` (NJ DEP class in popups, e.g. `SE1`, `SE2`, `FW2-NT/SE1`);
   - the seven precipitation columns, `Day of Collection Precipitation (Thursday)`,
     `Previous Day Precipitation (Wednesday)`, `Previous Tuesday Precipitation`, … (wet/dry weather).
 
@@ -80,12 +89,22 @@ Ubuntu 24.04:
    `CWQT_SHEET_URL` adds the sheet's link to the Data Disclosures & Sources page. Without it, no
    link is shown, so the sheet's address stays private.)
 2. Runs `python cwqt_visualize.py --out build`.
-3. Copies the public files to `site/` and deploys them to GitHub Pages.
+3. Copies the public files to `site/` and deploys them to GitHub Pages. If GitHub can't find the
+   uploaded site right away ("No artifacts named github-pages were found"), it waits 90 seconds and
+   tries once more.
 4. Commits `status.json` if the data changed. If 45 days pass with no commit (e.g. off-season), it
    makes an empty "keep-alive" commit instead, because GitHub pauses scheduled jobs in repositories
    with no commits for 60 days.
 
 **Update now:** Actions → *Update CWQT map* → **Run workflow**.
+
+### Running on time
+GitHub starts scheduled runs late when it's busy, and for this repository that has meant 5–20 hours
+late (most runs started in the afternoon or evening instead of 7:17 am). Runs started with
+**Run workflow** begin within a minute or two. `tools/trigger_update.gs` is a Google Apps Script
+that presses that button for you every morning between 7 and 8 am; its first lines explain the
+one-time setup (a GitHub token and a time trigger). The schedule in the workflow stays as a backup:
+if it fires later the same day, it just rebuilds the same pages.
 
 **Check it's working:**
 - The charts page and the Data Disclosures & Sources page say "Data through <date>".
@@ -93,14 +112,20 @@ Ubuntu 24.04:
 - The commit history shows "Data updated: …" after new results are entered.
 
 ### If a run fails
-GitHub emails the person who set up the workflow (or who last changed its schedule line). Open the failed run → `update` job to see the
-error, then check:
+GitHub emails one person about failed scheduled runs: whoever created the workflow or last changed
+its `cron` line. (Editing other parts of the file doesn't change who gets them.) To get emails at
+more than one account, the workflow also opens an issue titled "Daily map update failed" (or adds
+to the open one). Everyone who should hear about failures: on the repository page, **Watch →
+Custom → Issues → Apply**. Close the issue once the map is updating again.
+
+Open the failed run → `update` job to see the error, then check:
 
 | Message | Likely cause / fix |
 |---|---|
 | "Could not download the Google Sheet" / "Google returned a web page" | The sheet's sharing changed, the sheet ID secret is wrong, or the service-account key was deleted. |
 | "Data tab is missing expected column(s)" / "Could not find a header row" | A column or tab in the sheet was renamed. Rename it back, or update the names in the CONFIGURATION section. |
-| Fails in "deploy" | Settings → Pages → Source must be **GitHub Actions**. |
+| Fails in "deploy" with "No artifacts named github-pages were found" | A temporary GitHub problem: the upload worked, but GitHub couldn't find it yet. The workflow retries once after 90 seconds; if both tries fail, the next run usually works (or press **Run workflow**). |
+| Fails in "deploy" with another message | Settings → Pages → Source must be **GitHub Actions**. |
 | No runs at all for weeks | The schedule was paused. Open Actions → *Update CWQT map* → **Enable workflow**. |
 
 GitHub occasionally retires old versions of the actions used in the workflow (`actions/checkout`,
@@ -130,7 +155,7 @@ The design lives in `templates/` and is separate from the calculations. Edit tho
 | Basemap choices or the streams overlay | the `BASEMAPS` and `WATERWAYS` lists near the top of the script in `templates/map.html`. `WATERWAYS.minZoom` sets how far in you must zoom before streams appear. |
 | Which waterbodies count as creeks, bays or major rivers in the "recovery after rain" chart | `WATERBODY_GROUPS` and `SITE_GROUP_OVERRIDES` in the CONFIGURATION section of `cwqt_visualize.py` |
 | Which green infrastructure types count as vegetated or green-grey, and their colors | the `lists` and each layer's `style` in `data/layers.json`. See [Green infrastructure](#green-infrastructure). |
-| The feedback email address | the two `mailto:` links in `templates/charts.html` and in `templates/data-sources.html` (the "Provide Feedback" button and the last footer line) |
+| The feedback email address | the `mailto:` link of the "Provide Feedback" button in `templates/charts.html` and in `templates/data-sources.html` |
 | Thresholds, categories, season dates | the CONFIGURATION section of `cwqt_visualize.py` (used by the charts *and* the map) |
 
 Words in double curly braces in the templates (e.g. `{{DATA}}`, `{{N_SITES}}`) are filled in by the
@@ -165,7 +190,8 @@ script. Keep them where you want those values to appear.
   a small chart of every season's geomean (points colored good / advisory / poor), then
   "See full time series" (the site's PDF) and "See raw data" (the site's results sheet).
 - The charts page has "Back to the map" and "Provide Feedback" (emails contact@swimmablenyc.org)
-  buttons at the top, and its footer links to this repository.
+  buttons at the top, and its footer links to this repository. Text in the white boxes on the charts
+  and Data Disclosures & Sources pages fills the box's width.
 - Charts page order: (1) water quality over time, (2) recent water quality by waterbody,
   (3) rainfall, (4) recovery after rain, (5) green infrastructure installations, (6) the latest 30
   days by waterbody, (7) every site, every season, (8) each site's full time series.
@@ -186,8 +212,8 @@ Besides the CWQT sites, the map's Layers menu offers the datasets in `data/`:
 |---|---|---|---|
 | Partner Laboratories | Active Labs (on when the map opens) | any zoom | SWIM blue flask (`status` is "Active") |
 | Partner Laboratories | Historic Labs | any zoom | gray flask (any other `status`) |
-| Sewers & Stormwater | Outfalls (NYC, plus NJ CSO and MS4 outfalls) | ~1-mile zoom (12) | colored by type: CSO, MS4, highway, direct drainage, other |
-| Sewers & Stormwater | Combined sewer drainage areas | any zoom | violet outlines |
+| Sewers & Stormwater | Outfalls (NYC, plus NJ CSO and MS4 outfalls) | ~1-mile zoom (12) | colored by type: CSO (brown), MS4 (blue), highway (pink), direct drainage (purple), other (gray) |
+| Sewers & Stormwater | Combined sewer drainage areas | any zoom | brown outlines (the same color as CSO outfalls) |
 | Green Infrastructure (NYC) | Vegetated Green Infrastructure (finished) | ~1-mile zoom (12) | solid green squares and shapes, darker green border |
 | Green Infrastructure (NYC) | Green-Grey Infrastructure (finished) | ~1-mile zoom (12) | solid grayish-green squares and shapes |
 | Green Infrastructure (NYC) | Pipeline Projects (in design or construction, both kinds) | ~1-mile zoom (12) | hollow squares and hatched shapes, dashed outline |
@@ -209,7 +235,9 @@ points with the New Jersey outfalls, about 0.6 MB compressed), so it also starts
   Middlesex and Somerset counties, plus 11 Passaic County municipalities (Wayne, North Haledon,
   Hawthorne, Prospect Park, Haledon, Paterson, Totowa, Woodland Park, Little Falls, Clifton and
   Passaic). Both lists are under `lists` at the bottom of `data/layers.json` (`nj_counties`,
-  `nj_passaic_municipalities`). The NYS layer keeps only tracts in the five NYC counties.
+  `nj_passaic_municipalities`). The NYS layer keeps only tracts in the five NYC counties. The
+  Disclosures section of the Data Disclosures & Sources page lists the same New Jersey areas; that
+  sentence is written from these two lists, so it stays in step with the map.
 - **Outfalls.** One checkbox shows NYC's outfalls and both New Jersey files (`sources` in the
   outfalls entry), with the same colors by type.
   - NJ CSO outfalls: the title is the alternate outfall name (`OUTFALL_ALT`); then Type (CSO),

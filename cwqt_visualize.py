@@ -128,6 +128,17 @@ AVERAGE_SPLITS = True        # average lab/field splits and duplicates recorded 
 # in map popups. Class I numbers are DEC's 72/266 criteria used on the Class I tab.
 DEC_CRITERIA = {"SB": (35, 130), "SA": (35, 130), "I": (72, 266)}
 
+# NJ DEP Surface Water Quality Standards (N.J.A.C. 7:9B-1.14(d)1) enterococci criteria (geomean,
+# statistical threshold value; 90-day period), shown in map popups for sites with an
+# "NJ SWQS Classification" on the Information tab. A site with an NJ class shows only its NJ DEP
+# class, not its NYS DEC class. Only SE1 and SC have enterococci criteria; dual classes such as
+# FW2-NT/SE1 are shown with the SE1 numbers. Other classes (SE2, SE3, FW2-NT, ...) use a different
+# indicator, so their popups just name the class, like NYS DEC classes without criteria.
+NJ_CRITERIA = {"SE1": (30, 110), "SC": (30, 110), "FW2-NT/SE1": (30, 110)}
+COL_NJ_CLASS = "NJ SWQS Classification"   # optional Information-tab column
+# Recognized NJ class codes (anything else gets a note in the data-quality report, to catch typos)
+NJ_CLASS_PATTERN = r"(FW1|FW2-(NT|TM|TP)|PL|SE[123]|SC)(\(C[12]\))?(/(SE[123]|SC)(\(C[12]\))?)?"
+
 # How many recent seasons to use for "recent average" charts (waterbody chart).
 RECENT_SEASONS = 5
 
@@ -276,6 +287,18 @@ def load_sites(xlsx: Path, qa: list[QAIssue]) -> pd.DataFrame:
     sites["lon"] = pd.to_numeric(sites["lon"], errors="coerce")
     sites["currently_testing"] = sites["currently_testing"].astype(str).str.strip().str.lower().eq("x")
     sites["dec_class"] = sites["dec_class"].fillna("").astype(str).str.strip()
+    # Optional NJ class column; NJ dual classes are written like "FW2-NT/SE1".
+    if COL_NJ_CLASS in cols:
+        sites["nj_class"] = body.iloc[:, cols.index(COL_NJ_CLASS)].values
+        sites["nj_class"] = (sites["nj_class"].fillna("").astype(str).str.strip().str.upper()
+                             .str.replace(r"\s*/\s*", "/", regex=True))
+    else:
+        sites["nj_class"] = ""
+    for _, r in sites[sites.nj_class != ""].iterrows():
+        if not re.fullmatch(NJ_CLASS_PATTERN, r.nj_class):
+            qa.append(QAIssue("NJ class",
+                f"Site {r.site_id} '{r.site}': '{r.nj_class}' doesn't look like an NJ SWQS class "
+                f"(e.g. SE1, SE2, FW2-NT/SE1). The popup shows it as written, with no criteria."))
     sites["waterbody"] = sites["waterbody"].fillna("Unknown").astype(str).str.strip()
 
     # Coordinate sanity checks (NYC area: lat ~40.4-41.2, lon ~ -74.6 to -73.6)
@@ -1292,7 +1315,10 @@ def site_timeseries_pdf(samples, sites, out: Path, png_dir: Path | None = None) 
             ax.set_ylabel("Enterococcus, MPN / 100 ml (log)")
             ax.set_title(f"{heading}: every sample", pad=28)
             st = summarize(g)
-            cls = f" · DEC class {srow.dec_class}" if srow.dec_class else ""
+            if getattr(srow, "nj_class", ""):
+                cls = f" · NJ DEP class {srow.nj_class}"
+            else:
+                cls = f" · DEC class {srow.dec_class}" if srow.dec_class else ""
             off = len(allg) - len(g)
             off_txt = f" · {off} off-season sample{'s' if off != 1 else ''} not shown" if off else ""
             _subtitle(ax, f"{place} · Site ID {srow.site_id}{cls} · {st.n:,} samples · overall "
@@ -1931,9 +1957,10 @@ def build_map(season, sites, site_all, site_year, win, pdfs: dict, logo: str, ou
                        "rows": _stat_rows(site_year[site_year.year == y], ids)})
 
     data = {
-        # site_id -> [popup title, place line, DEC class, lat, lon]
+        # site_id -> [popup title, place line, NYS DEC class, lat, lon, NJ DEP class]
         "sites": {int(r.site_id): [*popup_heading(r.site, r.waterbody, r.borough, r.neighborhood),
-                                   r.dec_class, round(float(r.lat), 5), round(float(r.lon), 5)]
+                                   r.dec_class, round(float(r.lat), 5), round(float(r.lon), 5),
+                                   r.nj_class]
                   for r in have.itertuples()},
         "extraLayers": extra_layers or [],
         # site_id -> [[season, geomean], ...] for the popup trend chart
@@ -1947,6 +1974,7 @@ def build_map(season, sites, site_all, site_year, win, pdfs: dict, logo: str, ou
         "cfg": {"good": GOOD_MAX, "adv": ADVISORY_MAX, "limit": SINGLE_SAMPLE_LIMIT,
                 "minN": MIN_SAMPLES_FOR_GEOMEAN, "floor": MPN_FLOOR,
                 "crit": {k: list(v) for k, v in DEC_CRITERIA.items()},
+                "njCrit": {k: list(v) for k, v in NJ_CRITERIA.items()},
                 "colors": CATEGORY_COLORS, "labels": CATEGORY_LABELS,
                 "series": SERIES, "ink2": INK_2},
         "bounds": [[float(have.lat.min()), float(have.lon.min())],
@@ -2016,6 +2044,32 @@ def _source_date(v: str) -> str:
     return v
 
 
+def _and_list(items: list[str]) -> str:
+    """['a'] -> 'a'; ['a', 'b'] -> 'a and b'; ['a', 'b', 'c'] -> 'a, b and c'."""
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def nj_area_sentence() -> str:
+    """The Disclosures sentence naming the New Jersey areas the map's NJ layers cover, built from
+    the nj_counties and nj_passaic_municipalities lists in data/layers.json (the same lists that
+    filter those layers), so the page stays in step with the map."""
+    try:
+        lists = json.loads((DATA_DIR / "layers.json").read_text(encoding="utf-8")).get("lists", {})
+    except (OSError, ValueError):
+        return ""
+    counties = sorted(lists.get("nj_counties", []))
+    passaic = sorted(lists.get("nj_passaic_municipalities", []))
+    parts = []
+    if counties:
+        parts.append(f"{_and_list(counties)} {'counties' if len(counties) > 1 else 'County'}")
+    if passaic:
+        parts.append(f"part of Passaic County ({_and_list(passaic)})")
+    if not parts:
+        return ""
+    return ("Data for New Jersey is only shown in the following jurisdictions: "
+            + ", and ".join(parts) + ".")
+
+
 def build_sources_page(samples: pd.DataFrame, logo: str, out: Path):
     """Write data-sources.html from templates/data-sources.html and data/data_sources.csv.
     In the CSV, "[from script]" is filled in here: Last Updated = the latest CWQT sample date,
@@ -2062,6 +2116,7 @@ def build_sources_page(samples: pd.DataFrame, logo: str, out: Path):
     page = _fill(_template("data-sources.html"), {
         "LOGO_URL": html.escape(logo),
         "SOURCES": "\n    ".join(parts),
+        "NJ_AREA": html.escape(nj_area_sentence()),
         "DATA_THROUGH": f"Data through {samples.date.max():%b %-d, %Y}",
         "BUILT": now.strftime("%b %-d, %Y"),
     })
@@ -2173,7 +2228,7 @@ def main(argv=None):
     end = pd.Timestamp(args.window_end) if args.window_end else samples.date.max()
     win = rolling_window_stats(samples, end, 30)
 
-    meta = sites[["site_id", "site", "waterbody", "borough", "dec_class", "lat", "lon"]]
+    meta = sites[["site_id", "site", "waterbody", "borough", "dec_class", "nj_class", "lat", "lon"]]
     _r(meta.merge(site_all, on="site_id")).to_csv(tables / "site_summary_all_seasons.csv", index=False)
     _r(meta.merge(site_year, on="site_id")).to_csv(tables / "site_summary_by_season.csv", index=False)
     _r(meta.merge(win, on="site_id")).to_csv(tables / "latest_30_day_window.csv", index=False)

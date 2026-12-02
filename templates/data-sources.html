@@ -22,7 +22,7 @@
   .card h3 { font: var(--title-weight) 18px/1.3 var(--font-heading); margin: 0 0 8px; }
   .card h4 { font: 600 15px/1.3 var(--font-heading); margin: 18px 0 6px; color: var(--brand); }
   .card h4:first-of-type { margin-top: 4px; }
-  .card p { margin: 0 0 10px; max-width: 75ch; }
+  .card p { margin: 0 0 10px; }
   table.sources { border-collapse: collapse; width: 100%; font-size: 13px; table-layout: fixed; }
   /* Same column widths in every table, so the sections line up */
   .sources th:nth-child(1) { width: 17%; } .sources th:nth-child(2) { width: 29%; }
@@ -79,7 +79,7 @@
     <h3>Disclosures</h3>
     <p>This portal contains New Jersey Department of Environmental Protection (NJDEP) Geographic
       Information System digital data, but this secondary product has not been verified by NJDEP and is
-      not state-authorized or endorsed.</p>
+      not state-authorized or endorsed. {{NJ_AREA}}</p>
     <p>The data used in this portal may be updated, corrected, or refreshed by the original publishers at
       any time. While the SWIM Coalition strives to provide useful and updated information, we cannot
       guarantee completeness or accuracy of the data.</p>
@@ -90,12 +90,10 @@
     {{SOURCES}}
   </section>
 
-  <p class="footer">Updated automatically every morning from the CWQT master data sheet · {{DATA_THROUGH}} ·
-    Updated {{BUILT}}.</p>
-  <p class="footer">This site was made using open-source data. The code is available in the
-    <a href="https://github.com/SWIMCoalition/CWQT-Data" target="_blank" rel="noopener">CWQT-Data repository on GitHub</a>.</p>
-  <p class="footer">Feedback is welcome! Please contact us with any questions or suggestions at
-    <a href="mailto:contact@swimmablenyc.org?subject=CWQT%20Data%20Portal">contact@swimmablenyc.org</a>.</p>
+  <p class="footer">This website was made using open-source programming languages and publicly available
+    data. Check out the
+    <a href="https://github.com/SWIMCoalition/CWQT-Data" target="_blank" rel="noopener">CWQT-Data repository on GitHub</a>
+    for the source code.</p>
   <img class="emblem" src="assets/swim-emblem-192.png" alt="SWIM Coalition emblem" width="96" height="96" loading="lazy" onerror="this.remove()">
 </main>
 </body>

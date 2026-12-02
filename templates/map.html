@@ -250,12 +250,14 @@
 
   function popup(r, layerLabel) {
     const [id, gm, n, pct, gmd, nd, gmw, nw, first, last, lastMpn] = r;
-    const [title, place, cls] = D.sites[id];
+    const [title, place, decCls, , , njCls] = D.sites[id];
     const cat = category(gm);
-    const crit = C.crit[cls];
+    // A site with an NJ DEP class shows only that; otherwise its NYS DEC class.
+    const [agency, cls, crit] = njCls ? ["NJ DEP", njCls, (C.njCrit || {})[njCls]]
+                                      : ["NYS DEC", decCls, C.crit[decCls]];
     let critRow = "";
-    if (crit) critRow = `<tr><td>NYS DEC class ${esc(cls)} criteria</td><td>geomean ≤ ${crit[0]}, ≤10% of samples over ${crit[1]}</td></tr>`;
-    else if (cls) critRow = `<tr><td>NYS DEC class</td><td>${esc(cls)}</td></tr>`;
+    if (crit) critRow = `<tr><td>${agency} class ${esc(cls)} criteria</td><td>geomean ≤ ${crit[0]}, ≤10% of samples over ${crit[1]}</td></tr>`;
+    else if (cls) critRow = `<tr><td>${agency} class</td><td>${esc(cls)}</td></tr>`;
     const wetdry = (nd || nw) ? `<tr><td>Geomean, dry / wet weather</td><td>${fmt(gmd)} (n=${nd}) / ${fmt(gmw)} (n=${nw})</td></tr>` : "";
     const few = n < C.minN ? `<div class="muted" style="margin-top:4px">Only ${n} sample${n !== 1 ? "s" : ""}; a geomean needs ≥${C.minN} to compare with standards.</div>` : "";
     const pdf = D.pdfs[id] ? `<a class="ts-link" href="${esc(D.pdfs[id])}" target="_blank" rel="noopener">See full time series →</a>` : "";
