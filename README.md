@@ -81,7 +81,7 @@ New sites only need a row on the Information tab (with coordinates) and a matchi
 
 ## The daily update
 
-`.github/workflows/update-map.yml` runs every day at 12:00 am (midnight) New York time on
+`.github/workflows/update-map.yml` runs every day just after midnight New York time on
 Ubuntu 24.04. However, GitHub starts scheduled runs late when it's busy, and for this repository 
 that has meant 5–20 hours late (most runs started in the afternoon or evening instead of the scheduled time):
 
