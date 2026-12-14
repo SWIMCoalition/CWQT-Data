@@ -120,9 +120,10 @@ GOOD_MAX = 35                # geomean <= 35  -> acceptable for primary contact
 ADVISORY_MAX = 104           # 35-104 -> advisory;  > 104 -> closure-level
 SINGLE_SAMPLE_LIMIT = 104    # single-sample threshold used for "% of samples over"
 MIN_SAMPLES_FOR_GEOMEAN = 5  # standards call for >= 5 samples in a 30-day geomean
-AVERAGE_SPLITS = True        # average lab/field splits and duplicates recorded in Notes with the
-                             # main result, as the sheet's FAQ says ("Average the values"). False
-                             # (or --ignore-splits) uses the main result only, like the GeoMean tabs.
+AVERAGE_SPLITS = False       # False (the portal's setting since Dec 2026): use only the main (primary)
+                             # result, like the GeoMean tabs. True (or --average-splits) averages
+                             # lab/field splits and duplicates recorded in Notes with the main result,
+                             # as the sheet's FAQ says ("Average the values").
 
 # NYS DEC class-specific criteria (geomean, statistical threshold value), shown
 # in map popups. Class I numbers are DEC's 72/266 criteria used on the Class I tab.
@@ -1019,7 +1020,7 @@ def load_gi() -> tuple[pd.DataFrame, pd.Timestamp | None]:
     today = pd.Timestamp.now().normalize()
     rows, downloaded = [], None
     for pattern in L["files"]:
-        matches = sorted(DATA_DIR.glob(pattern))
+        matches = data_files(pattern)
         if not matches:
             continue
         f = matches[-1]
@@ -1483,17 +1484,30 @@ def popup_heading(site: str, waterbody: str, borough: str, town: str) -> tuple[s
 # ---- Extra map layers from data/ ------------------------------------------------
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
+# data/ is sorted into one folder per kind of layer (cwqt/, sewers_stormwater/, green_infrastructure/,
+# disadvantaged_communities/, flooding/); file patterns in layers.json include the folder, e.g.
+# "flooding/nj_cafe_4ft_*.geojson". layers.json and data_sources.csv stay at the top of data/.
+
+
+def data_files(pattern: str) -> list[Path]:
+    """Files in data/ matching a pattern such as "flooding/nj_cafe_4ft_*.geojson", oldest name first
+    (so the last one is the newest dated download). If nothing matches where the pattern says, any
+    subfolder is searched too, so a file moved to another folder is still found."""
+    matches = list(DATA_DIR.glob(pattern)) or list(DATA_DIR.glob("**/" + pattern))
+    if not matches and "/" in pattern:
+        matches = list(DATA_DIR.glob("**/" + pattern.rsplit("/", 1)[1]))
+    return sorted(matches, key=lambda f: (f.name, f.as_posix()))
 
 
 # Per-site links to each site's raw results sheet ("See raw data" in the map popups).
 # Any CSV in data/ matching this name, with a site_id column and a link column.
-SITE_LINKS_FILE = "CWQT_Sites_GoogleMyMap*.csv"
+SITE_LINKS_FILE = "cwqt/CWQT_Sites_GoogleMyMap*.csv"
 SITE_LINKS_COLUMN = "results_sheet_url"
 
 
 def load_site_links() -> dict[int, str]:
-    """{site_id: raw-results link} from data/CWQT_Sites_GoogleMyMap.csv (newest match wins)."""
-    matches = sorted(DATA_DIR.glob(SITE_LINKS_FILE))
+    """{site_id: raw-results link} from data/cwqt/CWQT_Sites_GoogleMyMap.csv (newest match wins)."""
+    matches = data_files(SITE_LINKS_FILE)
     if not matches:
         return {}
     links = {}
@@ -1530,15 +1544,36 @@ def _simplify(points, tol):
     return out if len(out) >= 4 else pts
 
 
-def _slim_geometry(g, tol=1e-5, nd=5):
+def _ring_area_m2(ring) -> float:
+    """Approximate area of a lon/lat ring in square meters (fine at New York's latitude)."""
+    a = np.asarray(ring, dtype=float)[:, :2]
+    if len(a) < 3:
+        return 0.0
+    x, y = a[:, 0] * 84_400, a[:, 1] * 110_950          # meters per degree at about 40.7° N
+    return abs(float(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))) / 2
+
+
+def _slim_geometry(g, tol=1e-5, nd=5, min_area=0):
+    """Round coordinates and simplify outlines. min_area (square meters): leave out polygon parts
+    and holes smaller than this (specks left over from raster-based flood maps)."""
     t, c = g["type"], g["coordinates"]
-    rnd = lambda arr: [[round(float(x), nd), round(float(y), nd)] for x, y in arr]
+    rnd = lambda arr: [[round(float(x), nd), round(float(y), nd)] for x, y, *_ in arr]
+
+    def poly(rings):
+        if min_area:
+            if not rings or _ring_area_m2(rings[0]) < min_area:
+                return None
+            rings = rings[:1] + [r for r in rings[1:] if _ring_area_m2(r) >= min_area]
+        return [rnd(_simplify([q[:2] for q in r], tol)) for r in rings]
+
     if t == "Point":
         return {"type": t, "coordinates": [round(float(c[0]), nd), round(float(c[1]), nd)]}
     if t == "Polygon":
-        return {"type": t, "coordinates": [rnd(_simplify(r, tol)) for r in c]}
+        p = poly(c)
+        return {"type": t, "coordinates": p} if p else None
     if t == "MultiPolygon":
-        return {"type": t, "coordinates": [[rnd(_simplify(r, tol)) for r in poly] for poly in c]}
+        ps = [p for p in (poly(x) for x in c) if p]
+        return {"type": t, "coordinates": ps} if ps else None
     if t == "LineString":
         return {"type": t, "coordinates": rnd(_simplify(c, tol))}
     if t == "MultiLineString":
@@ -1596,11 +1631,29 @@ def _ci(v) -> str:
     return str(v).strip().casefold() if v is not None else ""
 
 
+def _ci_place(v) -> str:
+    """_ci, with the abbreviations some files use in place names spelled out, so "WAYNE TWP" and
+    "Wayne Township" (or "HALEDON BORO" and "Haledon Borough") count as the same name."""
+    t = _ci(v)
+    return re.sub(r"\bboro\b\.?", "borough", re.sub(r"\btwp\b\.?", "township", t)) if t else t
+
+
+_list_sets: dict = {}
+
+
+def _list_set(lists: dict, name: str) -> set:
+    key = (id(lists), name)
+    if key not in _list_sets:
+        _list_sets[key] = {_ci_place(x) for x in lists.get(name, ())}
+    return _list_sets[key]
+
+
 def _match(cond, props: dict, lists: dict) -> bool:
     """Does a feature pass a "where" filter? cond is one condition, a list (all must pass),
     {"all": [...]} or {"any": [...]}. A condition names a "field" and one test: equals,
     not_equals, in / not_in (a list written in place), in_list / not_in_list (the name of a list
-    under "lists"), contains / not_contains. Text is compared ignoring case."""
+    under "lists"), contains / not_contains. Text is compared ignoring case; in_list also treats
+    TWP / BORO as Township / Borough."""
     if not cond:
         return True
     if isinstance(cond, list):
@@ -1610,7 +1663,7 @@ def _match(cond, props: dict, lists: dict) -> bool:
     if "any" in cond:
         return any(_match(c, props, lists) for c in cond["any"])
     v = _ci(_clean_value(props.get(cond["field"])))
-    in_list = lambda name: v in {_ci(x) for x in lists.get(name, ())}
+    in_list = lambda name: _ci_place(v) in _list_set(lists, name)
     tests = {
         "equals": lambda t: v == _ci(t), "not_equals": lambda t: v != _ci(t),
         "in": lambda t: v in {_ci(x) for x in t}, "not_in": lambda t: v not in {_ci(x) for x in t},
@@ -1700,7 +1753,7 @@ def _file_props(path: Path) -> list[dict]:
 def _lookup_table(spec: dict) -> dict:
     """{key: value} from another file in data/, e.g. municipality -> county. Keys that map to
     more than one value are left out rather than guessed (and reported if a feature needs one)."""
-    matches = sorted(DATA_DIR.glob(spec["file"]))
+    matches = data_files(spec["file"])
     if not matches:
         print(f"  note: lookup file {spec['file']} not found in data/")
         return {}
@@ -1756,6 +1809,83 @@ def _lookup_specs(src: dict) -> list[dict]:
     return [h for h in hows if isinstance(h, dict) and "lookup" in h]
 
 
+def _rings_of(g) -> list:
+    """Outer rings of a Polygon / MultiPolygon (holes are ignored: good enough to place a feature)."""
+    if not g:
+        return []
+    if g["type"] == "Polygon":
+        return g["coordinates"][:1]
+    if g["type"] == "MultiPolygon":
+        return [poly[0] for poly in g["coordinates"] if poly]
+    return []
+
+
+def _in_ring(x, y, ring) -> bool:
+    inside, j = False, len(ring) - 1
+    for i in range(len(ring)):
+        xi, yi = ring[i][0], ring[i][1]
+        xj, yj = ring[j][0], ring[j][1]
+        if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi) + xi:
+            inside = not inside
+        j = i
+    return inside
+
+
+def _mask(spec: dict, lists: dict) -> list:
+    """The shapes named by a source's "drop_inside": [(bbox, ring), ...], simplified to ~5 m."""
+    matches = data_files(spec["file"])
+    if not matches:
+        print(f"  note: drop_inside file {spec['file']} not found in data/; nothing dropped")
+        return []
+    parts = []
+    for feat in json.loads(matches[-1].read_text(encoding="utf-8")).get("features", []):
+        if not _match(spec.get("where"), feat.get("properties") or {}, lists):
+            continue
+        for ring in _rings_of(feat.get("geometry")):
+            r = np.asarray(_simplify([q[:2] for q in ring], 5e-5)).tolist()
+            if len(r) >= 4:
+                xs, ys = [q[0] for q in r], [q[1] for q in r]
+                parts.append(((min(xs), min(ys), max(xs), max(ys)), r))
+    return parts
+
+
+def _mostly_inside(g, mask: list, samples: int = 15) -> bool:
+    """True when most of a few points spread along the feature's outline fall inside the mask."""
+    pts = []
+    for ring in _rings_of(g) or ([g["coordinates"]] if g and g["type"] == "Point" else []):
+        step = max(1, len(ring) // samples)
+        pts += ring[::step][:samples]
+    if not pts:
+        return False
+    hits = 0
+    for x, y, *_ in pts:
+        if any(b[0] <= x <= b[2] and b[1] <= y <= b[3] and _in_ring(x, y, r) for b, r in mask):
+            hits += 1
+    return hits * 2 > len(pts)
+
+
+def _info_html(lines) -> str:
+    """layers.json "info" (a list of lines) -> HTML for the map's "i" box. A line starting with "- "
+    is a bullet; **text** is bold. Everything else is escaped, so plain text is safe to write."""
+    out, items = [], []
+    def bold(t):
+        t = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", html.escape(t))
+        # [link text](https://...) becomes a link that opens in a new tab
+        return re.sub(r"\[([^\]]+)\]\((https?://[^)\s]+)\)",
+                      r'<a href="\2" target="_blank" rel="noopener">\1</a>', t)
+    for line in ([lines] if isinstance(lines, str) else lines or []):
+        if line.startswith("- "):
+            items.append(f"<li>{bold(line[2:])}</li>")
+            continue
+        if items:
+            out.append("<ul>" + "".join(items) + "</ul>")
+            items = []
+        out.append(f"<p>{bold(line)}</p>")
+    if items:
+        out.append("<ul>" + "".join(items) + "</ul>")
+    return "".join(out)
+
+
 def build_data_layers(out: Path) -> list[dict]:
     """Turn the files listed in data/layers.json into small GeoJSON files in out/layers/
     (only the fields the popups use, coordinates rounded to ~1 m, outlines simplified).
@@ -1776,7 +1906,7 @@ def build_data_layers(out: Path) -> list[dict]:
         jobs, file_label = [], {}
         for src in sources:
             for pattern in src["files"]:
-                matches = sorted(DATA_DIR.glob(pattern))
+                matches = data_files(pattern)
                 if matches:
                     jobs.append((src, matches[-1]))    # newest dated download wins
                     file_label[matches[-1]] = {**L.get("file_labels", {}),
@@ -1819,6 +1949,10 @@ def build_data_layers(out: Path) -> list[dict]:
         rows, kinds, counts = [], set(), {}
         for src, f in jobs:
             lookups = {_lookup_key(h): _lookup_table(h["lookup"]) for h in _lookup_specs(src)}
+            # drop_inside: leave out features lying mostly inside other shapes (e.g. FEMA flood zones in
+            # the Passaic County towns the portal doesn't cover, which the FEMA file has no town for)
+            mask = _mask(src["drop_inside"], lists) if src.get("drop_inside") else None
+            n_dropped = 0
             src_values = {k: {_ci(c): x for c, x in m.items()} for k, m in src.get("values", {}).items()}
             fmt = {**L.get("format", {}), **src.get("format", {})}
             n_before = len(rows)
@@ -1828,6 +1962,9 @@ def build_data_layers(out: Path) -> list[dict]:
                     continue
                 raw = _normalize(feat.get("properties") or {}, src, lookups)
                 if not _match(src.get("where"), raw, lists):
+                    continue
+                if mask and _mostly_inside(g, mask):
+                    n_dropped += 1
                     continue
                 if where and ("any" in where or "all" in where or isinstance(where, list)):
                     if not _match(where, raw, lists):
@@ -1859,8 +1996,11 @@ def build_data_layers(out: Path) -> list[dict]:
                     if v is not None and k in fmt:
                         v = _format_value(v, fmt[k])
                     vals.append(-1 if v is None or v == "" else sid(v))
+                gs = _slim_geometry(g, tol=src.get("simplify", L.get("simplify", 1e-5)),
+                                    min_area=src.get("min_area", L.get("min_area", 0)))
+                if gs is None:          # every part smaller than min_area
+                    continue
                 kinds.add("point" if g["type"] == "Point" else "shape")
-                gs = _slim_geometry(g, tol=L.get("simplify", 1e-5))
                 row = [gs["coordinates"] if g["type"] == "Point" else gs, vals]
                 if cats:
                     rv = str(_clean_value(raw.get(cats["field"])))
@@ -1869,6 +2009,8 @@ def build_data_layers(out: Path) -> list[dict]:
                                     len(cats["classes"])))
                 rows.append(row)
             counts[f.name] = len(rows) - n_before
+            if mask is not None:
+                print(f"  {f.name}: left out {n_dropped:,} features inside the drop_inside shapes")
             for k, ms in _lookup_misses.items():
                 print(f"  note: no {k} found for {', '.join(sorted(ms))} in {f.name}; those features "
                       f"have no {k}" + (" and may be filtered out" if src.get("where") else ""))
@@ -1894,9 +2036,13 @@ def build_data_layers(out: Path) -> list[dict]:
             "fields": [[k, lab] for k, lab in L.get("fields", {}).items()],
             "style": L.get("style", {}), "minZoom": L.get("minZoom", 0), "on": bool(L.get("on")),
             "kind": kind, "complete": bool(complete) and not only, "pipeline": only == "pipeline",
+            "interactive": L.get("interactive", True) is not False,
+            "info": _info_html(L["info"]) if L.get("info") else None,
+            "infoLink": L.get("info_link"),
             "categories": ({"label": cats.get("label", ""),
                             "classes": [{"label": c["label"], "color": c["color"]} for c in cats["classes"]]
-                                       + [cats.get("other", {"label": "Other", "color": "#8a8f99"})]}
+                                       + ([] if cats.get("other") is False   # "other": false = no "Other" key
+                                          else [cats.get("other", {"label": "Other", "color": "#8a8f99"})])}
                            if cats else None),
         })
         print(f"  layer '{L['name']}': {len(feats):,} features from "
@@ -2092,7 +2238,8 @@ def build_sources_page(samples: pd.DataFrame, logo: str, out: Path):
             if section is not None:
                 parts.append("</tbody></table>")
             section = r.get("section")
-            parts.append(f"<h4>{e(section)}</h4><table class=\"sources\"><thead><tr>"
+            anchor = re.sub(r"[^a-z0-9]+", "-", section.lower()).strip("-")   # e.g. data-sources.html#flooding
+            parts.append(f"<h4 id=\"{e(anchor)}\">{e(section)}</h4><table class=\"sources\"><thead><tr>"
                          + "".join(f"<th>{e(lab)}</th>" for _, lab in cols) + "</tr></thead><tbody>")
         if not any(r.get(k) for k in ("layer", "publisher", "link", "last_updated", "retrieved")):
             parts.append(f'<tr class="note"><td colspan="{len(cols)}">{e(r.get("source_name", ""))}</td></tr>')
@@ -2186,10 +2333,12 @@ def main(argv=None):
     ap.add_argument("--out", type=Path, default=Path("cwqt_outputs"), help="output folder")
     ap.add_argument("--window-end", type=str, default=None,
                     help="last day of the 30-day window (YYYY-MM-DD); default = latest sample date")
+    ap.add_argument("--average-splits", action="store_true",
+                    help="average lab/field splits and duplicates recorded in Notes with the main "
+                         "result, as the sheet's FAQ says (default: AVERAGE_SPLITS in CONFIGURATION, "
+                         "currently off, so only the main result is used)")
     ap.add_argument("--ignore-splits", action="store_true",
-                    help="use only the main result, ignoring lab/field splits recorded in Notes "
-                         "(by default they're averaged with it, as the sheet's FAQ says)")
-    ap.add_argument("--average-splits", action="store_true", help=argparse.SUPPRESS)  # now the default
+                    help="use only the main result, even if AVERAGE_SPLITS is True")
     ap.add_argument("--site-pngs", action="store_true",
                     help="also save each site's two charts as PNGs (in addition to the PDF)")
     ap.add_argument("--no-map", action="store_true", help="skip the web pages (map and charts page)")
@@ -2207,13 +2356,14 @@ def main(argv=None):
     print(f"Reading {args.xlsx} …")
     qa: list[QAIssue] = []
     sites = load_sites(args.xlsx, qa)
-    average = AVERAGE_SPLITS and not args.ignore_splits
+    average = (AVERAGE_SPLITS or args.average_splits) and not args.ignore_splits
     samples = load_samples(args.xlsx, sites, qa, average_splits=average)
     print(f"  {len(samples):,} samples at {samples.site_id.nunique()} sites, "
           f"{samples.date.min():%b %Y} – {samples.date.max():%b %Y}")
     n_split = int((samples.split_mpn.notna()).sum())
     print(f"  {n_split} samples have a lab/field split or duplicate in Notes"
-          + ("; averaged with the main result" if average else "; ignored (--ignore-splits)"))
+          + ("; averaged with the main result" if average
+             else "; not averaged (only the main result is used)"))
     checks = verify_against_workbook(args.xlsx, samples)
     for c in checks:
         print("  " + c)

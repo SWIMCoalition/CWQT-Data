@@ -4,11 +4,13 @@
     "files: file names or patterns in this data/ folder (* matches anything, so a new dated download",
     "  replaces the old one automatically; when several files match, the newest name wins).",
     "  Files must be GeoJSON in latitude/longitude (see the README for converting shapefiles or KML).",
-    "fields: properties to keep, in popup order, as {property: label}. Everything else is dropped",
-    "  so the map loads fast. values: optional lookups that turn codes into readable text.",
+    "files: file names or patterns inside this data/ folder, including the subfolder, e.g.",
+    "  \"flooding/nj_cafe_4ft_*.geojson\" (* matches anything, so a new dated download replaces the old one",
+    "  automatically; when several files match, the newest name wins). If a file isn't in the folder named,",
+    "  the other folders are searched too. Files must be GeoJSON in latitude/longitude (see the README).",
     "title: property shown in bold at the top of the popup.",
     "style: color (hex), radius (points, in pixels), fill (0-1, polygons), weight (outline width), border (outline color), shape (\"square\" draws points as small squares).",
-    "categories: optional; color features by one property. Values not listed use 'other'.",
+    "categories: optional; color features by one property. Values not listed use 'other' (\"other\": false leaves it out of the legend).",
     "minZoom: hide the layer when zoomed out further than this (11 = citywide, 14 = neighborhood).",
     "on: true to show the layer when the map opens.",
     "where: optional filter, e.g. {\"field\": \"status\", \"equals\": \"Active\"} or \"not_equals\".",
@@ -41,7 +43,23 @@
     "  inches (15 -> 15 in; 0 or less = unknown), nyc_county (Kings -> Kings (Brooklyn)).",
     "title_text / subtitle_text: the same popup title / subtitle for every feature.",
     "style.hatch: fill shapes with diagonal lines in this color (see-through between the lines).",
-    "simplify: how much to simplify outlines, in degrees (default 0.00001, about 1 m)."
+    "simplify: how much to simplify outlines, in degrees (default 0.00001, about 1 m); can also be set per source.",
+    "interactive: false makes a layer's shapes ignore clicks (no popup), so features underneath can",
+    "  still be clicked. The flood layers use this.",
+    "info: text for the \"i\" button next to the layer's checkbox, as a list of lines. A line starting",
+    "  with \"- \" is a bullet; **text** is bold. info_link: the page the box links to at the end",
+    "  (\"data-sources.html#flooding\" opens the Data Disclosures & Sources page at its Flooding table).",
+    "style.opacity: draw the layer at this see-through level as a whole, instead of shape by shape, so",
+    "  overlapping shapes (e.g. the NYC and New Jersey files of one flood layer) don't look darker where",
+    "  they overlap. style.z: its drawing order among such layers (higher is on top; all of them sit",
+    "  under the other map layers).",
+    "drop_inside (in a source): {\"file\", \"where\"}; leaves out features lying mostly inside the shapes",
+    "  of that file that pass the \"where\" filter. The NJ FEMA flood zones use it to leave out the",
+    "  Passaic County towns the portal doesn't cover (the FEMA file has no town names).",
+    "Lists of place names match NJDEP's spellings either way: \"Wayne Township\" also matches \"WAYNE TWP\",",
+    "  and \"Haledon Borough\" matches \"HALEDON BORO\".",
+    "min_area: leave out polygon parts and holes smaller than this many square meters (the flood",
+    "  layers use 400, about a tenth of an acre, to drop specks left over from raster-based maps)."
   ],
   "layers": [
     {
@@ -49,7 +67,7 @@
       "group": "Partner Laboratories",
       "name": "Active Labs",
       "files": [
-        "CWQT_Partner_Labs*.geojson"
+        "cwqt/CWQT_Partner_Labs*.geojson"
       ],
       "where": {
         "field": "status",
@@ -58,6 +76,9 @@
       "title": "name",
       "subtitle": "status",
       "contacts": "lab_contacts",
+      "fields": {
+        "address": "Address"
+      },
       "style": {
         "icon": "flask",
         "color": "#0d4ab2",
@@ -71,7 +92,7 @@
       "group": "Partner Laboratories",
       "name": "Historic Labs",
       "files": [
-        "CWQT_Partner_Labs*.geojson"
+        "cwqt/CWQT_Partner_Labs*.geojson"
       ],
       "where": {
         "field": "status",
@@ -80,6 +101,9 @@
       "title": "name",
       "subtitle": "status",
       "contacts": "lab_contacts",
+      "fields": {
+        "address": "Address"
+      },
       "style": {
         "icon": "flask",
         "color": "#8a8f99",
@@ -93,7 +117,7 @@
       "group": "Sewers & Stormwater",
       "name": "Outfalls",
       "files": [
-        "NYC_Citywide_Outfalls_*.json"
+        "sewers_stormwater/NYC_Citywide_Outfalls_*.json"
       ],
       "title": "unitid",
       "fields": {
@@ -182,7 +206,7 @@
         {
           "_note": "NJDEP combined sewer overflow outfalls. NJDEP's file has no county, so it is looked up from the municipality in the NJ Overburdened Communities file.",
           "files": [
-            "NJ_CSO_Outfalls*.geojson"
+            "sewers_stormwater/NJ_CSO_Outfalls*.geojson"
           ],
           "map": {
             "unitid": [
@@ -196,7 +220,7 @@
             "municipality": "MUNICIPALITY",
             "county": {
               "lookup": {
-                "file": "NJ_Overburdened_Communities*.geojson",
+                "file": "disadvantaged_communities/NJ_Overburdened_Communities*.geojson",
                 "key": "NAME",
                 "value": "COUNTY",
                 "match": "MUNICIPALITY"
@@ -234,7 +258,7 @@
         {
           "_note": "NJDEP MS4 outfall inventory. Discharge code R12 (highway agencies) is drawn as Highway; the rest as separate storm sewer (MS4). Owner is the permit holder (FACILITY_NAME), or OWNERTYPE when that is blank. About 200 rows have no county (written as 0); their county comes from other rows with the same permit holder.",
           "files": [
-            "NJ_MS4_Outfalls*.geojson"
+            "sewers_stormwater/NJ_MS4_Outfalls*.geojson"
           ],
           "map": {
             "unitid": "OUTFALL_ID",
@@ -251,7 +275,7 @@
               "COUNTY",
               {
                 "lookup": {
-                  "file": "NJ_MS4_Outfalls*.geojson",
+                  "file": "sewers_stormwater/NJ_MS4_Outfalls*.geojson",
                   "key": "FACILITY_NAME",
                   "value": "COUNTY",
                   "match": "FACILITY_NAME",
@@ -366,9 +390,9 @@
     {
       "id": "cso_drainage",
       "group": "Sewers & Stormwater",
-      "name": "Combined sewer drainage areas",
+      "name": "Combined sewer drainage areas (NYC)",
       "files": [
-        "NYC_combinedsewer_drainage_area*.json"
+        "sewers_stormwater/NYC_combinedsewer_drainage_area*.json"
       ],
       "title": "outfall",
       "titlePrefix": "Drains to outfall ",
@@ -384,19 +408,247 @@
       "on": false
     },
     {
+      "id": "flood_stormwater",
+      "group": "Flooding",
+      "name": "Stormwater Flooding (NYC)",
+      "files": [
+        "flooding/nyc_stormwater_moderate_current_*.geojson"
+      ],
+      "interactive": false,
+      "categories": {
+        "field": "Flooding_Category",
+        "label": "Moderate rainstorm, today's sea level",
+        "classes": [
+          {
+            "values": [
+              "1"
+            ],
+            "label": "Nuisance flooding (4 in to 1 ft deep)",
+            "color": "#b9a6ea"
+          },
+          {
+            "values": [
+              "2"
+            ],
+            "label": "Deep and contiguous flooding (1 ft or deeper)",
+            "color": "#6a48c4"
+          }
+        ],
+        "other": false
+      },
+      "style": {
+        "opacity": 0.6,
+        "z": 330,
+        "weight": 0
+      },
+      "simplify": 5e-05,
+      "on": false,
+      "info": [
+        "This layer shows where a moderate rainstorm is expected to leave standing water in New York City. Here, moderate means 2.13 inches of rain per hour. There's about a 10% chance of this type of storm affecting any one location in the city in a given year.",
+        "Lighter shading: 4 inches to 1 foot deep. Darker shading: 1 foot or deeper. Only areas of a quarter acre or more are shown.",
+        "Modeled by NYC DEP and the Mayor's Office of Climate & Environmental Justice. This is a model, not a forecast of any single storm, and not an insurance map. Equivalent data for New Jersey is not available."
+      ],
+      "info_link": "data-sources.html#flooding",
+      "min_area": 400
+    },
+    {
+      "id": "flood_fema",
+      "group": "Flooding",
+      "name": "FEMA 100-Year Flood Zone",
+      "_note": "NYC: FEMA's 2015 preliminary map (from NYC DCP). New Jersey: Rutgers' statewide FEMA 1% composite (preliminary maps where they exist, FEMA's effective maps elsewhere), kept to the portal's counties by FEMA county map ID (DFIRM_ID: Hudson 34017C, Bergen 34003C, Essex 34013C, Union 34039C, Middlesex 34023C, Somerset 34035C, Passaic 34031C), or, for preliminary-map shapes, which mostly have no DFIRM_ID, by the county named in MERGE_SRC. The file has no town names, so zones in the Passaic County towns the portal leaves out are dropped using the town shapes in the inland +3 ft file.",
+      "sources": [
+        {
+          "files": [
+            "flooding/nyc_pfirm_2015_1pct_*.geojson"
+          ],
+          "where": {
+            "field": "FLD_ZONE",
+            "in": [
+              "A",
+              "AE",
+              "AH",
+              "AO",
+              "V",
+              "VE"
+            ]
+          }
+        },
+        {
+          "files": [
+            "flooding/nj_fema_1pct_*.geojson"
+          ],
+          "where": [
+            {
+              "any": [
+                {
+                  "field": "DFIRM_ID",
+                  "in": [
+                    "34017C",
+                    "34003C",
+                    "34013C",
+                    "34039C",
+                    "34023C",
+                    "34035C",
+                    "34031C"
+                  ]
+                },
+                {
+                  "field": "MERGE_SRC",
+                  "contains": "Hudson_PFIRM"
+                },
+                {
+                  "field": "MERGE_SRC",
+                  "contains": "Bergen_PFIRM"
+                },
+                {
+                  "field": "MERGE_SRC",
+                  "contains": "Essex_PFIRM"
+                },
+                {
+                  "field": "MERGE_SRC",
+                  "contains": "Union_PFIRM"
+                },
+                {
+                  "field": "MERGE_SRC",
+                  "contains": "Middlesex_PFIRM"
+                },
+                {
+                  "field": "MERGE_SRC",
+                  "contains": "Somerset_PFIRM"
+                }
+              ]
+            },
+            {
+              "field": "FLD_ZONE",
+              "in": [
+                "A",
+                "AE",
+                "AH",
+                "AO",
+                "V",
+                "VE"
+              ]
+            }
+          ],
+          "drop_inside": {
+            "file": "flooding/nj_inland_dfe_3ft_*.geojson",
+            "where": [
+              {
+                "field": "COUNTY",
+                "equals": "Passaic"
+              },
+              {
+                "field": "MUN",
+                "not_in_list": "nj_passaic_municipalities"
+              }
+            ]
+          },
+          "_note": "Rutgers left DFIRM_ID blank on most preliminary-map shapes, so those are kept by the county named in MERGE_SRC (e.g. \"Hudson_PFIRM_s_fld_haz_ar_Edit\"); effective-map shapes by DFIRM_ID."
+        }
+      ],
+      "interactive": false,
+      "style": {
+        "color": "#74aee3",
+        "opacity": 0.6,
+        "z": 320,
+        "weight": 0
+      },
+      "simplify": 6e-05,
+      "on": false,
+      "info": [
+        "This layer shows areas with a 1% chance of flooding in a given year (the \"100-year flood\") from coastal storm surge or rivers, based on FEMA flood maps. It does not account for projected sea level rise or rainfall flooding away from open waters. The layer shown here is more updated than the map currently used for the National Flood Insurance Program. Here are the specific maps used:",
+        "- **New York City:** FEMA's preliminary map (issued 2013, revised 2015). The city's building code uses the stricter of this map and the 2007 insurance map until FEMA issues new maps.",
+        "- **New Jersey:** A composite map developed by Rutgers University in March 2025. FEMA's preliminary maps are shown where they exist: Hudson and Middlesex (2015), Union (2015-2016), Bergen and Essex (2017, coastal and lower-river areas), and part of Somerset Counties (2021). Everywhere else, FEMA's current official maps are used (dates vary by county, 2006-2020)."
+      ],
+      "info_link": "data-sources.html#flooding",
+      "min_area": 400
+    },
+    {
+      "id": "flood_future",
+      "group": "Flooding",
+      "name": "Future 100-Year Flood Zone (climate-adjusted)",
+      "_note": "Three files drawn as one layer: NYC DCP's 2080s 1% floodplain, NJDEP's Tidal Climate Adjusted Flood Elevation (CAFE, FEMA + 4 ft) and Rutgers' NJ Inland Design Flood Elevation (FEMA + 3 ft). Drawn under the FEMA layer in a darker blue, so the extra area shows.",
+      "sources": [
+        {
+          "files": [
+            "flooding/nyc_future_floodplain_2080s_1pct_*.geojson"
+          ]
+        },
+        {
+          "files": [
+            "flooding/nj_cafe_4ft_*.geojson"
+          ],
+          "where": [
+            {
+              "field": "FLD_ZONE",
+              "not_equals": "OW"
+            },
+            {
+              "field": "COUNTY",
+              "in_list": "nj_counties"
+            }
+          ]
+        },
+        {
+          "files": [
+            "flooding/nj_inland_dfe_3ft_*.geojson"
+          ],
+          "where": {
+            "any": [
+              {
+                "field": "COUNTY",
+                "in_list": "nj_counties"
+              },
+              {
+                "all": [
+                  {
+                    "field": "COUNTY",
+                    "equals": "Passaic"
+                  },
+                  {
+                    "field": "MUN",
+                    "in_list": "nj_passaic_municipalities"
+                  }
+                ]
+              }
+            ]
+          },
+          "simplify": 0.0001,
+          "_note": "Raster-based (10 ft grid), so its outlines are simplified a bit more (about 10 m)."
+        }
+      ],
+      "interactive": false,
+      "style": {
+        "color": "#1f3f8f",
+        "opacity": 0.6,
+        "z": 310,
+        "weight": 0
+      },
+      "simplify": 6e-05,
+      "on": false,
+      "info": [
+        "This layer, based on FEMA maps, shows areas expected to flood in a 100-year storm once future conditions are accounted for. The adjustment differs by area:",
+        "- **New York City:** about 3.75 feet (45 inches) of sea level rise is added to FEMA's 2015 preliminary flood heights, based on the high-end estimate for the 2080s ([NPCC4](https://climateassessment.nyc/)). This is for planning only, and has no regulatory application. NYC river floodplains (for example, the Bronx River north of the 182nd Street Dam) have no future version.",
+        "- **New Jersey coast and tidal rivers:** 4 feet of sea level rise is added to FEMA's preliminary flood heights, from NJDEP's Tidal Climate-Adjusted Flood Elevation (CAFE) standards, based on projected sea level rise by 2100. These standards were adopted in January 2026 as part of the [NJ PACT REAL rules](https://dep.nj.gov/njreal/) governing coastal floodplain development, and are set to take effect in July 2027.",
+        "- **New Jersey inland rivers:** 3 feet is added to the Rutgers University composite FEMA maps shown in the current 100-year flood zone layer. Prepared with NJDEP, this represents the [Inland Flood Protection Rule](https://dep.nj.gov/inland-flood-protection-rule/), which took effect in 2023."
+      ],
+      "info_link": "data-sources.html#flooding",
+      "min_area": 400
+    },
+    {
       "id": "gi_vegetated",
       "group": "Green Infrastructure (NYC)",
       "name": "Vegetated Green Infrastructure",
       "files": [
-        "NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Point_Layer)_*.json",
-        "NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Porous_Pavement_Right_of_Way_Practices)_*.json",
-        "NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Medians)_*.json",
-        "NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Regulated_Projects)_*.json"
+        "green_infrastructure/NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Point_Layer)_*.json",
+        "green_infrastructure/NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Porous_Pavement_Right_of_Way_Practices)_*.json",
+        "green_infrastructure/NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Medians)_*.json",
+        "green_infrastructure/NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Regulated_Projects)_*.json"
       ],
       "file_labels": {
-        "NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Porous_Pavement_Right_of_Way_Practices)_*.json": "Porous Pavement",
-        "NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Medians)_*.json": "Median",
-        "NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Regulated_Projects)_*.json": "Regulated Project"
+        "green_infrastructure/NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Porous_Pavement_Right_of_Way_Practices)_*.json": "Porous Pavement",
+        "green_infrastructure/NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Medians)_*.json": "Median",
+        "green_infrastructure/NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Regulated_Projects)_*.json": "Regulated Project"
       },
       "where": {
         "field": "asset_type",
@@ -450,15 +702,15 @@
       "group": "Green Infrastructure (NYC)",
       "name": "Green-Grey Infrastructure",
       "files": [
-        "NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Point_Layer)_*.json",
-        "NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Porous_Pavement_Right_of_Way_Practices)_*.json",
-        "NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Medians)_*.json",
-        "NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Regulated_Projects)_*.json"
+        "green_infrastructure/NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Point_Layer)_*.json",
+        "green_infrastructure/NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Porous_Pavement_Right_of_Way_Practices)_*.json",
+        "green_infrastructure/NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Medians)_*.json",
+        "green_infrastructure/NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Regulated_Projects)_*.json"
       ],
       "file_labels": {
-        "NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Porous_Pavement_Right_of_Way_Practices)_*.json": "Porous Pavement",
-        "NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Medians)_*.json": "Median",
-        "NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Regulated_Projects)_*.json": "Regulated Project"
+        "green_infrastructure/NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Porous_Pavement_Right_of_Way_Practices)_*.json": "Porous Pavement",
+        "green_infrastructure/NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Medians)_*.json": "Median",
+        "green_infrastructure/NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Regulated_Projects)_*.json": "Regulated Project"
       },
       "where": {
         "field": "asset_type",
@@ -511,15 +763,15 @@
       "group": "Green Infrastructure (NYC)",
       "name": "Pipeline Projects",
       "files": [
-        "NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Point_Layer)_*.json",
-        "NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Porous_Pavement_Right_of_Way_Practices)_*.json",
-        "NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Medians)_*.json",
-        "NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Regulated_Projects)_*.json"
+        "green_infrastructure/NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Point_Layer)_*.json",
+        "green_infrastructure/NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Porous_Pavement_Right_of_Way_Practices)_*.json",
+        "green_infrastructure/NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Medians)_*.json",
+        "green_infrastructure/NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Regulated_Projects)_*.json"
       ],
       "file_labels": {
-        "NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Porous_Pavement_Right_of_Way_Practices)_*.json": "Porous Pavement",
-        "NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Medians)_*.json": "Median",
-        "NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Regulated_Projects)_*.json": "Regulated Project"
+        "green_infrastructure/NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Porous_Pavement_Right_of_Way_Practices)_*.json": "Porous Pavement",
+        "green_infrastructure/NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Medians)_*.json": "Median",
+        "green_infrastructure/NYC_Green_Infrastructure_*/DEP_Green_Infrastructure_(Regulated_Projects)_*.json": "Regulated Project"
       },
       "title": "asset_type",
       "fields": {
@@ -584,7 +836,7 @@
       "group": "Disadvantaged Communities",
       "name": "NJ Overburdened Communities",
       "files": [
-        "NJ_Overburdened_Communities*.geojson"
+        "disadvantaged_communities/NJ_Overburdened_Communities*.geojson"
       ],
       "where": [
         {
@@ -644,7 +896,7 @@
       "group": "Disadvantaged Communities",
       "name": "NYS Disadvantaged Communities",
       "files": [
-        "NYS_Disadvantaged_Communities*.geojson"
+        "disadvantaged_communities/NYS_Disadvantaged_Communities*.geojson"
       ],
       "where": [
         {

@@ -18,7 +18,8 @@ Results entered in the master sheet automatically appear on the map the next mor
 | `cwqt_visualize.py` | Reads the workbook, calculates the statistics and writes every output. All thresholds and definitions are in its **CONFIGURATION** section near the top. |
 | `templates/` | The web pages' design: `map.html` (map page), `charts.html` (charts page), `data-sources.html` (Data Disclosures & Sources page), `cwqt.css` (shared colors, fonts, banner). Edit these to change how the portal looks; see [Changing the look](#changing-the-look-of-the-portal). |
 | `templates/assets/` | SWIM branding: `swim-logo.png` (banner and chart footers), `swim-emblem.png` (browser-tab icon) and `fonts/` (Poppins, used in the charts; free under the SIL Open Font License, see `OFL-LICENSE.txt`). |
-| `data/` | Extra map layers (partner labs, NYC and NJ outfalls, drainage areas, green infrastructure, NJ and NYS disadvantaged communities) and `layers.json`, which says how each one is shown; `CWQT_Sites_GoogleMyMap.csv`, which supplies each site's "See raw data" link; and `data_sources.csv`, the source list on the Data Disclosures & Sources page. See [Map layers](#map-layers). |
+| `data/` | Extra map layers, one folder per kind (see [The data folder](#the-data-folder)), plus `layers.json`, which says how each layer is shown, and `data_sources.csv`, the source list on the Data Disclosures & Sources page. See [Map layers](#map-layers). |
+| `tools/fetch_flood_layers.py` | Downloads the flood map layers into `data/flooding/` (see [Flooding](#flooding)). |
 | `requirements.txt` | Python packages the script needs. |
 | `.github/workflows/update-map.yml` | The daily job: download the sheet → run the script → publish the site. |
 | `status.json` | Written by the daily job: latest sample date, sample count and site count. A new commit means new data arrived. |
@@ -53,12 +54,13 @@ every site matches.
 - **Wet weather** = at least 0.25" of rain at Central Park on the sampling day plus the 2 days
   before. Precipitation text is cleaned up first: "Trace" counts as 0, and "0.45 (3.2 snow)" counts
   as 0.45.
-- **Lab/field splits and duplicates** recorded in Notes are averaged with the main result, as the
-  sheet's FAQ says ("Average the values"), e.g. a result of 20 with "Lab Split = 40" counts as 30.
-  The script reads the many ways splits are written ("<10 (lab split)", "Lab Split: 75",
-  "183 (1:10 PM Field Split)", "41 (lab duplicate)", …). The GeoMean tabs leave splits out, so the
-  cross-check against the tab compares without them. To turn averaging off, set `AVERAGE_SPLITS =
-  False` in the CONFIGURATION section (or run with `--ignore-splits`).
+- **Lab/field splits and duplicates** recorded in Notes are **not** averaged in: the portal uses only
+  the main (primary) result, like the GeoMean tabs (since December 2026). Averaging is still built in
+  and can be switched back on: set `AVERAGE_SPLITS = True` in the CONFIGURATION section (or run with
+  `--average-splits`). It then averages a split with the main result, as the sheet's FAQ says
+  ("Average the values"), e.g. a result of 20 with "Lab Split = 40" counts as 30. The script reads the
+  many ways splits are written ("<10 (lab split)", "Lab Split: 75", "183 (1:10 PM Field Split)",
+  "41 (lab duplicate)", …), and each run prints how many samples have one.
 
 ### What the script expects in the sheet
 Columns are found **by their header names**, so moving or inserting columns is fine.
@@ -128,7 +130,7 @@ The design lives in `templates/` and is separate from the calculations. Edit tho
 | Colors, fonts, button style, banner height | the **SWIM BRAND** block at the top of `templates/cwqt.css` |
 | Banner title, button labels, popup wording, legend text | `templates/map.html` |
 | How popup titles are written ("Rutgers Boathouse, Raritan River" / "New Brunswick · New Jersey") | `popup_heading` in `cwqt_visualize.py`. The titles come from the Site name, Waterbody, Borough/State and Neighborhood/Town columns on the Information tab. |
-| The "See raw data" links in site popups | the `results_sheet_url` column of `data/CWQT_Sites_GoogleMyMap.csv`, matched to sites by `site_id`. To use a different file or column, change `SITE_LINKS_FILE` / `SITE_LINKS_COLUMN` in `cwqt_visualize.py`. Sites without a link simply don't show one. |
+| The "See raw data" links in site popups | the `results_sheet_url` column of `data/cwqt/CWQT_Sites_GoogleMyMap.csv`, matched to sites by `site_id`. To use a different file or column, change `SITE_LINKS_FILE` / `SITE_LINKS_COLUMN` in `cwqt_visualize.py`. Sites without a link simply don't show one. |
 | The small time-series chart in site popups | `sparkline` in `templates/map.html` |
 | Chart descriptions and page text on the charts page | `templates/charts.html` |
 | The disclosures on the Data Disclosures & Sources page | `templates/data-sources.html` |
@@ -136,7 +138,8 @@ The design lives in `templates/` and is separate from the calculations. Edit tho
 | The logo | Replace `templates/assets/swim-logo.png`. The script trims empty transparent margins automatically, so any version of the logo works. It's used in the banner and in every chart's footer. |
 | The browser-tab icon (favicon) | Replace `templates/assets/swim-emblem.png`, ideally a square PNG with a transparent background, 512 px or larger. The script makes all the sizes browsers need (`favicon.ico`, `favicon-32.png`, `apple-touch-icon.png`), so there's nothing to convert. |
 | Chart fonts and colors | `templates/assets/fonts/` (Poppins), plus `INK`, `SERIES`, etc. in the CONFIGURATION section of `cwqt_visualize.py`. The footer text on each chart is `CHART_FOOTER`. |
-| Basemap choices or the streams overlay | the `BASEMAPS` and `WATERWAYS` lists near the top of the script in `templates/map.html`. `WATERWAYS.minZoom` sets how far in you must zoom before streams appear. |
+| Basemap choices or the streams overlay | the `BASEMAPS` and `WATERWAYS` lists near the top of the script in `templates/map.html`. `WATERWAYS.minZoom` sets how far in you must zoom before streams appear; each basemap's `streams` says whether choosing it turns the overlay on (Light gray) or off (Streets, Satellite). |
+| The text of a layer's "i" box | that layer's `info` in `data/layers.json` (a list of lines; a line starting with `- ` is a bullet, `**text**` is bold). |
 | Which waterbodies count as creeks, bays or major rivers in the "recovery after rain" chart | `WATERBODY_GROUPS` and `SITE_GROUP_OVERRIDES` in the CONFIGURATION section of `cwqt_visualize.py` |
 | Which green infrastructure types count as vegetated or green-grey, and their colors | the `lists` and each layer's `style` in `data/layers.json`. See [Green infrastructure](#green-infrastructure). |
 | The feedback email address | the `mailto:` link of the "Provide Feedback" button in `templates/charts.html` and in `templates/data-sources.html` |
@@ -150,7 +153,9 @@ script. Keep them where you want those values to appear.
   `#f7f7f3` page background.
 - Light gray basemap with the USGS streams and rivers overlay on top, so narrow waterways like the
   Bronx River stand out. The overlay appears from the ~1-mile zoom level, because USGS labels every
-  lake and reservoir at the citywide view. "Streets" and "Satellite" basemaps are also available.
+  lake and reservoir at the citywide view. "Streets" and "Satellite" basemaps are also available;
+  choosing either turns the streams overlay off (its checkbox can turn it back on), and choosing
+  Light gray again turns it back on.
 - On phones the legend starts collapsed, button labels shorten, and tap targets are larger.
 - CWQT sites are water droplets with a white outline, colored by category. The legend's Enterococcus
   section appears only while "Show sampling sites" is checked, and its title names the layer being
@@ -197,7 +202,10 @@ Besides the CWQT sites, the map's Layers menu offers the datasets in `data/`:
 | Partner Laboratories | Active Labs (on when the map opens) | any zoom | SWIM blue flask (`status` is "Active") |
 | Partner Laboratories | Historic Labs | any zoom | gray flask (any other `status`) |
 | Sewers & Stormwater | Outfalls (NYC, plus NJ CSO and MS4 outfalls) | ~1-mile zoom (12) | colored by type: CSO (brown), MS4 (blue), highway (pink), direct drainage (purple), other (gray) |
-| Sewers & Stormwater | Combined sewer drainage areas | any zoom | brown outlines (the same color as CSO outfalls) |
+| Sewers & Stormwater | Combined sewer drainage areas (NYC) | any zoom | brown outlines (the same color as CSO outfalls) |
+| Flooding | Stormwater Flooding (NYC) | any zoom | light purple (4 in–1 ft deep) and darker purple (1 ft or deeper), see-through |
+| Flooding | FEMA 100-Year Flood Zone | any zoom | light blue, see-through |
+| Flooding | Future 100-Year Flood Zone (climate-adjusted) | any zoom | dark blue, see-through, drawn under the FEMA layer so the extra area shows |
 | Green Infrastructure (NYC) | Vegetated Green Infrastructure (finished) | ~1-mile zoom (12) | solid green squares and shapes, darker green border |
 | Green Infrastructure (NYC) | Green-Grey Infrastructure (finished) | ~1-mile zoom (12) | solid grayish-green squares and shapes |
 | Green Infrastructure (NYC) | Pipeline Projects (in design or construction, both kinds) | ~1-mile zoom (12) | hollow squares and hatched shapes, dashed outline |
@@ -206,8 +214,10 @@ Besides the CWQT sites, the map's Layers menu offers the datasets in `data/`:
 
 The green infrastructure layers appear at the same zoom as the streams overlay. Each layer except Active Labs is off
 until someone checks it, and is only downloaded then. Hovering over a lab shows its name; clicking
-any feature shows its details (for labs, one row per contact, from `lab_contacts`, which is written
-as `Lab Manager: Name; Lab Tech: Name`). Each point layer is drawn as one picture rather than one
+any feature shows its details (for labs, the `address` if it's filled in, then one row per contact,
+from `lab_contacts`, which is written as `Lab Manager: Name; Lab Tech: Name`). The flood layers can't
+be clicked (so outfalls, sites and other features under them still can); each has an "i" button next
+to its checkbox instead, which opens a box explaining the layer. Each point layer is drawn as one picture rather than one
 marker per point, and only what's on screen is drawn, so even the 17,000 green infrastructure
 features stay fast: with all three green infrastructure layers on at zoom 12 the map uses about 13 MB of
 memory, versus about 2 MB with only the CWQT sites and labs. If that feels slow on phones, raise
@@ -242,8 +252,37 @@ points with the New Jersey outfalls, about 0.6 MB compressed), so it also starts
   Popup: County, Population, Burden score and percentile, Vulnerability score and percentile,
   Combined score, Combined statewide percentile rank and Census tract (GEOID).
 
+### Flooding
+Three layers, each with an "i" box (its `info` in `data/layers.json`) explaining the maps, their dates
+and status, and linking to the Flooding table on the Data Disclosures & Sources page
+(`data-sources.html#flooding`). All of them show one storm size; no 500-year zones are drawn.
+- **Stormwater Flooding (NYC).** NYC DEP's moderate rainstorm (2.13 in/hr) at today's sea level, in
+  two depth classes. There's no New Jersey equivalent.
+- **FEMA 100-Year Flood Zone.** NYC: FEMA's 2015 preliminary map (from NYC DCP). New Jersey: Rutgers'
+  statewide FEMA 1% composite (FEMA's preliminary maps where they exist, its effective maps elsewhere),
+  kept to the portal's counties by FEMA county map ID (`DFIRM_ID`). Rutgers left `DFIRM_ID` blank on
+  most preliminary-map shapes, so those are kept by the county named in `MERGE_SRC` instead (e.g.
+  `Hudson_PFIRM_s_fld_haz_ar_Edit`). That file has no town names, so
+  zones in the five Passaic County towns the portal leaves out are dropped by location, using the town
+  shapes in the inland +3 ft file (`drop_inside` in `layers.json`).
+- **Future 100-Year Flood Zone (climate-adjusted).** NYC DCP's 2080s 1% floodplain (NPCC4, about
+  3.75 ft of sea level rise), NJDEP's Tidal Climate Adjusted Flood Elevation (FEMA + 4 ft) and Rutgers'
+  NJ Inland Design Flood Elevation (FEMA + 3 ft), drawn as one layer.
+
+Each flood layer is drawn see-through as a whole (`style.opacity`) rather than shape by shape, so where
+its files overlap (CAFE and the inland layer along the coast, or two FEMA map panels) it doesn't look
+darker. The raw flood maps are large (about 160 MB); outlines are simplified to about 5–10 m and specks
+smaller than 400 m² (`min_area`) are left out, which brings them to about 2–7 MB per layer (0.4–1.6 MB
+compressed). They load when checked.
+
+**Updating the flood maps.** From the repository's top folder, run
+`python tools/fetch_flood_layers.py` (or name just one, e.g. `python tools/fetch_flood_layers.py
+nj_cafe_4ft`). It saves dated files into `data/flooding/`; delete the older copy, commit, and update the
+dates in `data/data_sources.csv`. It also downloads the FloodNet sensor locations
+(`floodnet_sensors_…geojson`), which aren't on the map yet.
+
 ### Green infrastructure
-All three green infrastructure layers read all four DEP files in `data/NYC_Green_Infrastructure_…/`
+All three green infrastructure layers read all four DEP files in `data/green_infrastructure/NYC_Green_Infrastructure_…/`
 (Point Layer, Porous Pavement, Medians and Regulated Projects) and split them by `asset_type`:
 
 - **Vegetated vs. green-grey.** The two lists at the bottom of `data/layers.json`,
@@ -268,23 +307,38 @@ All three green infrastructure layers read all four DEP files in `data/NYC_Green
   left out, such as the 1899-12-30 placeholder some Regulated Projects use for "no date". Set by
   `built_date`.
 
+### The data folder
+`data/` has one folder per kind of layer; `layers.json` and `data_sources.csv` stay at the top.
+
+| Folder | Files |
+|---|---|
+| `data/cwqt/` | `CWQT_Partner_Labs.geojson` (partner labs) and `CWQT_Sites_GoogleMyMap.csv` (each site's "See raw data" link) |
+| `data/sewers_stormwater/` | NYC outfalls, NJ CSO and MS4 outfalls, NYC combined sewer drainage areas |
+| `data/flooding/` | the NYC stormwater flood map, FEMA flood zones (NYC and NJ), the future flood zones (NYC 2080s, NJ CAFE, NJ inland +3 ft) and FloodNet sensors |
+| `data/green_infrastructure/` | the DEP green infrastructure download (a dated folder of four files) |
+| `data/disadvantaged_communities/` | NJ Overburdened Communities and NYS Disadvantaged Communities |
+
+File patterns in `layers.json` include the folder (e.g. `flooding/nj_cafe_4ft_*.geojson`). If a file is
+put in the wrong folder, the script still finds it (it searches the other folders too).
+
 **How it works.** `data/layers.json` lists each layer: which file(s), which fields go in the popup,
 colors, and the zoom level it appears at. On each run the script reads those files and writes small
 web-ready copies to `layers/` on the site, keeping only the listed fields, rounding coordinates to
-about 1 m and simplifying outlines. The ~165 MB of raw downloads become about 6.4 MB (about 1.3 MB
-compressed, which is how browsers download them).
+about 1 m and simplifying outlines. Not counting the flood maps, the ~165 MB of raw downloads become about 6.4 MB
+(about 1.3 MB compressed, which is how browsers download them); the flood maps add about 15 MB (3.5 MB
+compressed), downloaded only when a flood layer is checked.
 
-**Updating a dataset.** Replace the file in `data/` with the new download. File names in
-`layers.json` use `*` (e.g. `NYC_Citywide_Outfalls_*.json`), so a newly dated file is picked up
+**Updating a dataset.** Replace the file in its `data/` folder with the new download. File names in
+`layers.json` use `*` (e.g. `sewers_stormwater/NYC_Citywide_Outfalls_*.json`), so a newly dated file is picked up
 automatically. If two files match, the newest name wins, so delete the old one. Then update the
 file's dates in `data/data_sources.csv`.
 
-**Adding a dataset.** Put the file in `data/`, then copy an existing entry in `data/layers.json` and
+**Adding a dataset.** Put the file in the matching `data/` folder (or a new one), then copy an existing entry in `data/layers.json` and
 edit it. The notes at the top of that file explain each setting, including `where` (split one file
 into several layers, as the Active/Historic labs do), `style.icon` (draw an icon instead of a dot),
 `style.shape` (`"square"`), `style.hatch`, `complete` / `built_date` (see above), and `sources` /
 `map` / `format` (several files in one layer, renaming and formatting their fields, as the outfalls
-and disadvantaged communities layers do). Add the new source to `data/data_sources.csv` too. Files must be GeoJSON in
+and disadvantaged communities layers do), and `info` (an "i" box, as the flood layers have). Add the new source to `data/data_sources.csv` too. Files must be GeoJSON in
 latitude/longitude, like NYC Open Data's GeoJSON exports. Shapefiles and KML files need converting
 first, e.g. at <https://mapshaper.org>: drop in the file (for a shapefile, all of its parts: `.shp`,
 `.shx`, `.dbf` and `.prj`), then Export → GeoJSON. While there:
@@ -312,7 +366,8 @@ Options:
 |---|---|
 | `--out FOLDER` | Where outputs go (default `cwqt_outputs/`). |
 | `--window-end YYYY-MM-DD` | End date of the 30-day window (default: latest sample). |
-| `--ignore-splits` | Use only the main result, ignoring lab/field splits recorded in Notes. |
+| `--average-splits` | Average lab/field splits recorded in Notes with the main result (off by default; see `AVERAGE_SPLITS`). |
+| `--ignore-splits` | Use only the main result, even if `AVERAGE_SPLITS` is `True`. |
 | `--site-pngs` | Also save each site's two charts as PNGs (`…_geomean.png` and `…_samples.png`). |
 | `--no-map` | Skip the web pages (map, charts and data sources pages). |
 
@@ -331,8 +386,9 @@ Found in November 2026 in the `data/` files:
 - `CWQT_Sites_GoogleMyMap.csv` has no `results_sheet_url` for sites 6 and 157–160, so those sites have
   no "See raw data" link yet. It also lists site IDs 3, 4 and 11, which aren't on the map, and 17 site
   names that differ from the master sheet (harmless: links are matched by ID).
-- `CWQT_Partner_Labs.geojson` has 3 labs with no `lab_contacts` (their popups say "No lab contacts
-  listed").
+- `CWQT_Partner_Labs.geojson` has 4 labs with no `lab_contacts` (their popups say "No lab contacts
+  listed"), including Solar One (added December 2026). Only Bronx River Alliance and Solar One have an
+  `address` so far; the others' popups leave the Address row out until it's filled in.
 - Battery High Tide: five dates have times that don't fit the 12.4-hour tide cycle (four look like
   low-tide times): 2023-08-31, 2026-07-16, 2026-07-23, 2026-07-30 and 2026-08-06.
 - DEP green infrastructure (November 3, 2026 download). These come from DEP, so they can't be fixed
