@@ -7,40 +7,38 @@
 -->
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Data Disclosures &amp; Sources · Community Water Quality Testing Data Portal</title>
-<link rel="icon" href="favicon.ico" sizes="any">
-<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
+{{HEAD}}
 <link rel="stylesheet" href="cwqt.css">
+<script src="cwqt.js" defer></script>
 <style>
-  .content { max-width: 1040px; margin: 0 auto; padding: 24px 20px 48px; }
-  .intro h2 { font: var(--title-weight) 26px/1.2 var(--font-heading); margin: 0 0 6px; }
+  main.wrap { padding-top: 8px; }
+  /* Section headings, like the topics on the results page */
+  .part { padding-top: 34px; }
+  .part + .part { margin-top: 34px; padding-top: 40px; border-top: 1px solid #c8d0de; }
+  .part > h2 { font: var(--title-weight) clamp(26px, 3.5vw, 38px)/1.12 var(--font-heading); letter-spacing: -.018em; margin: 0 0 18px; }
   .muted { color: var(--ink-2); }
-  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; margin-top: 18px; }
-  .card h3 { font: var(--title-weight) 18px/1.3 var(--font-heading); margin: 0 0 8px; }
-  .card h4 { font: 600 15px/1.3 var(--font-heading); margin: 18px 0 6px; color: var(--brand); }
-  .card h4:first-of-type { margin-top: 4px; }
-  .card h4[id] { scroll-margin-top: 12px; }
-  .card p { margin: 0 0 10px; }
-  table.sources { border-collapse: collapse; width: 100%; font-size: 13px; table-layout: fixed; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px 26px; font-size: 15px; line-height: 1.55; }
+  .card h3 { font: 600 20px/1.3 var(--font-heading); margin: 34px 0 8px; color: var(--brand); }
+  .card h3:first-child { margin-top: 0; }
+  [id] { scroll-margin-top: calc(var(--banner-h) + 12px); }
+  .card p { margin: 0 0 13px; }
+  .card p:last-child { margin-bottom: 0; }
+  table.sources { border-collapse: collapse; width: 100%; font-size: 14px; line-height: 1.4; table-layout: fixed; }
   /* Same column widths in every table, so the sections line up */
   .sources th:nth-child(1) { width: 17%; } .sources th:nth-child(2) { width: 29%; }
   .sources th:nth-child(3) { width: 15%; } .sources th:nth-child(4) { width: 9%; }
   .sources th:nth-child(5) { width: 15%; } .sources th:nth-child(6) { width: 15%; }
-  .sources th, .sources td { text-align: left; vertical-align: top; padding: 7px 10px 7px 0; border-bottom: 1px solid var(--line); }
-  .sources th { font-weight: 600; color: var(--ink-2); font-size: 12px; white-space: nowrap; }
+  .sources th, .sources td { text-align: left; vertical-align: top; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line); }
+  .sources th { font-weight: 600; color: var(--ink-2); font-size: 13px; white-space: nowrap; }
   .sources td.date { white-space: nowrap; }
   .sources tr.note td { color: var(--ink-2); font-style: italic; }
   .cites { margin: 0 0 10px; padding-left: 18px; }
   .cites li { margin-bottom: 6px; overflow-wrap: anywhere; }
-  .footer { margin-top: 28px; font-size: 12px; color: var(--ink-2); }
-  .emblem { display: block; width: 96px; height: auto; margin: 28px auto 0; }
   @media (max-width: 720px) {
-    .content { padding: 16px 12px 36px; }
-    .intro h2 { font-size: 21px; }
-    .card { padding: 14px; }
+    .card { padding: 18px 16px; font-size: 14.5px; }
+    .part { padding-top: 26px; }
+    .part + .part { margin-top: 28px; padding-top: 30px; }
+    .card h3 { font-size: 18.5px; }
     /* Phones: each source becomes a small block of labeled lines */
     .sources thead { display: none; }
     .sources tr { display: block; padding: 8px 0; border-bottom: 1px solid var(--line); }
@@ -53,15 +51,9 @@
 </head>
 <body>
 
-<header class="banner">
-  <div class="brand">
-    <a href="https://www.swimmablenyc.org/">
-        <img class="logo" src="{{LOGO_URL}}" alt="SWIM Coalition"
-             onerror="this.outerHTML='<span class=&quot;logo-text&quot;>SWIM Coalition</span>'">
-    </a>
-    <h1>Community Water Quality Testing Data Portal</h1>
-  </div>
-  <nav class="actions">
+<header class="banner ribbon" id="ribbon">
+  {{BRAND}}
+  <nav class="actions" aria-label="Portal">
     <a class="btn primary" href="index.html">
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg>
       <span class="long">Back to the map</span><span class="short">Map</span>
@@ -73,13 +65,21 @@
   </nav>
 </header>
 
-<main class="content">
-  <section class="intro">
-    <h2>Data Disclosures &amp; Sources</h2>
-  </section>
+<div class="band">
+  <div class="wrap"><h1>Data Disclosures &amp; Sources</h1></div>
+</div>
+<svg class="wave under-band" viewBox="0 0 1392 20" preserveAspectRatio="none" aria-hidden="true"><path d="M0 1.5C139 1.5 209 20 348 20S557 1.5 696 1.5 905 20 1044 20s209-18.5 348-18.5V0H0Z"/></svg>
 
-  <section class="card" id="disclosures">
-    <h3>Disclosures</h3>
+<main class="wrap">
+
+  <section class="part" id="disclosures">
+    <h2>Disclosures</h2>
+    <div class="card">
+    <p>The data used in this portal may be updated, corrected, or refreshed by the original publishers at
+      any time. While the SWIM Coalition strives to provide useful and updated information, we cannot
+      guarantee completeness or accuracy of the data. For in-depth data analysis, please visit the 
+      <a href="https://docs.google.com/spreadsheets/d/1813b2nagaxZ80xRfyMZNNKySZOitro5Nt7W4E9WNQDA/edit?pli=1&gid=1924583806#gid=1924583806" 
+      target="_blank" rel="noopener">CWQT Master Data Sheet</a> and refer to the notes column for any disclosed anomalies in the data.</p>
     <p>This portal contains New Jersey Department of Environmental Protection (NJDEP) Geographic
       Information System digital data, but this secondary product has not been verified by NJDEP and is
       not state-authorized or endorsed. {{NJ_AREA}}</p>
@@ -97,34 +97,35 @@
       city's list gives no location for. New Jersey municipalities' NJDEP stormwater permits require them to map their
       stormwater facilities, including green infrastructure, so more complete data may become available as
       that mapping is finished.</p>
-    <p>The data used in this portal may be updated, corrected, or refreshed by the original publishers at
-      any time. While the SWIM Coalition strives to provide useful and updated information, we cannot
-      guarantee completeness or accuracy of the data. For in-depth data analysis, please visit the CWQT 
-      Master Data Sheet and refer to the notes column for any disclosed anomalies in the data.</p>
+    {{VISIT_COUNTS}}
+    </div>
   </section>
 
-  <section class="card" id="sources">
-    <h3>Data Sources</h3>
+  <section class="part" id="sources">
+    <h2>Data Sources</h2>
+    <div class="card">
     {{SOURCES}}
+    </div>
   </section>
 
-  <section class="card" id="citations">
-    <h3>Citations &amp; Licenses</h3>
-    <h4 id="rainfall-data">Rainfall</h4>
-    <p>The rainfall on the charts, and the dry and wet weather results in the map's popups, use the PRISM daily
+  <section class="part" id="citations">
+    <h2>Citations &amp; Licenses</h2>
+    <div class="card">
+    <h3 id="rainfall-data">Rainfall</h3>
+    <p>Rainfall data is obtained from the PRISM daily
       precipitation dataset: PRISM Group, Oregon State University,
       <a href="https://prism.oregonstate.edu" target="_blank" rel="noopener">https://prism.oregonstate.edu</a>,
       accessed {{RAIN_ACCESSED}}. It is read through the
       <a href="https://mesonet.agron.iastate.edu/" target="_blank" rel="noopener">Iowa Environmental Mesonet</a>
       at Iowa State University.</p>
     <p><b>How it's used:</b> PRISM estimates each day's rainfall on a grid of roughly half-mile squares, based on
-      rain gauges and radar. Each site uses the square it's in. A PRISM day is the 24 hours ending at 8am
-      (7am in winter), so a sample's rainfall is the total for the 72 hours ending at 8am on the sampling day.
-      Rain that falls after 8am isn't counted, because most of it falls after the sample is taken. Wet weather
+      rain gauges and radar. Each site is matched to the grid square it falls within. A PRISM day is the 24 hours ending at 8am
+      (7am in winter), so a sample's rainfall is the total for the 72 hours ending at 8am on the sampling day;
+      the vast majority of samples are collected by 10am. Wet weather
       means a total of at least 0.25 inches. These are estimates, not measurements at the site, and PRISM may
-      revise them for up to six months. Until PRISM publishes a new sampling day's rainfall (about two days
-      later), the daily totals measured in Central Park are used instead.</p>
-    <h4 id="green-roofs">Green Roofs (NYC)</h4>
+      revise them for up to six months. Daily totals measured in Central Park are used as a temporary substitute
+      until PRISM publishes a new sampling day's rainfall (about two days later).</p>
+    <h3 id="green-roofs">Green Roofs (NYC)</h3>
     <p>The Green Roofs layer shows every roof in The Nature Conservancy's green roof dataset, which is licensed
       under <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">Creative
       Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0)</a>. Citations:</p>
@@ -144,13 +145,11 @@
       The dataset was mapped from 2016 aerial imagery, so roofs built since then appear
       only if NYC DEP lists them. The data is provided as is; its authors and The Nature Conservancy
       are not responsible for how it is used.</p>
+    </div>
   </section>
 
-  <p class="footer">This website was made using open-source programming languages and publicly available
-    data. Check out the
-    <a href="https://github.com/SWIMCoalition/CWQT-Data" target="_blank" rel="noopener">CWQT-Data repository on GitHub</a>
-    for the source code.</p>
-  <img class="emblem" src="assets/swim-emblem-192.png" alt="SWIM Coalition emblem" width="96" height="96" loading="lazy" onerror="this.remove()">
 </main>
+
+{{FOOTER}}
 </body>
 </html>
